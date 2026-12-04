@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aura – œuvre dans ton espace</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#14110f;color:#f6efe4;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none}
+.screen{position:fixed;inset:0;display:none}
+.screen.on{display:flex}
+button{font:inherit;border:0;border-radius:999px;padding:13px 20px;background:#f0a94a;color:#14110f;font-weight:600}
+button.sec{background:rgba(246,239,228,.14);color:#f6efe4}
+h1{font:600 44px/1 Georgia,serif}
+.meta{opacity:.75;font-size:14px}
+
+/* Accueil */
+#home{flex-direction:column;justify-content:flex-end;gap:14px;padding:28px 24px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(160deg,#2a4a6b,#14110f 55%)}
+#msg{background:rgba(246,239,228,.1);border-left:3px solid #f0a94a;padding:10px 12px;border-radius:4px;display:none}
+
+/* Recadrage */
+#crop{flex-direction:column;background:#14110f}
+#crop .head{padding:calc(env(safe-area-inset-top) + 12px) 16px 8px}
+#crop .head strong{display:block}
+#stage{flex:1;position:relative;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;gap:10px;justify-content:center;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+
+/* Choix du format */
+#fmt{position:fixed;left:0;right:0;bottom:0;display:none;background:#1f1a16;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));flex-direction:column;gap:12px;z-index:5;box-shadow:0 -8px 30px rgba(0,0,0,.5)}
+#fmt.on{display:flex}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:9px 14px;font-size:14px;background:rgba(246,239,228,.12);color:#f6efe4}
+.chip.sel{background:#f0a94a;color:#14110f}
+.row{display:flex;gap:10px;align-items:center}
+.row input{width:80px;font:inherit;padding:9px 10px;border-radius:10px;border:1px solid rgba(246,239,228,.3);background:#14110f;color:#f6efe4;text-align:center}
+
+/* AR */
+#ar{background:transparent}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#14110f;display:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:none}
+#ar .top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 14px;display:flex;gap:10px;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#ar .top>*{pointer-events:auto}
+#hint{background:rgba(14,12,11,.7);padding:10px 14px;border-radius:12px;max-width:72%;font-size:15px}
+#quit{background:rgba(14,12,11,.7);color:#fff;padding:10px 16px}
+#ar .bar{position:fixed;left:0;right:0;bottom:0;flex-wrap:wrap}
+#ar .bar button.sec{background:rgba(14,12,11,.7);color:#fff}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<!-- 1. Accueil -->
+<div id="home" class="screen on">
+  <h1>Aura</h1>
+  <p>Tu as vu un tableau qui te plaît ? Prends-le en photo, choisis la photo ici, et vois l’œuvre à taille réelle chez toi.</p>
+  <div id="msg"></div>
+  <button id="pick">Choisir une image de ma galerie</button>
+  <button id="demo" class="sec">Essayer une œuvre d’exemple</button>
+  <div class="meta">Ta photo reste dans ton téléphone : rien n’est envoyé.</div>
+  <input id="file" type="file" accept="image/*" hidden>
+</div>
+
+<!-- 2. Recadrage -->
+<div id="crop" class="screen">
+  <div class="head"><strong>Recadre le tableau</strong><span class="meta">Glisse les 4 coins sur les coins du tableau (sans le cadre).</span></div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div class="bar"><button class="sec" id="back1">Changer d’image</button><button id="next">Continuer</button></div>
+</div>
+
+<!-- Choix du format -->
+<div id="fmt">
+  <strong>Quelle est la taille de l’œuvre ?</strong>
+  <div class="chips" id="chips"></div>
+  <div class="row">
+    <button class="chip sel" id="ori-p">Portrait</button>
+    <button class="chip" id="ori-l">Paysage</button>
+  </div>
+  <div class="row"><span>Largeur</span><input id="wI" type="number" inputmode="decimal" min="10" max="300"><span>×  hauteur</span><input id="hI" type="number" inputmode="decimal" min="10" max="300"><span>cm</span></div>
+  <div class="meta">Si tu ne connais pas la taille exacte, choisis la plus proche : elle sera marquée « non vérifiée ».</div>
+  <div class="row"><button class="sec" id="fcancel">Annuler</button><button id="fok" style="flex:1">Voir chez moi</button></div>
+</div>
+
+<!-- 3. Réalité augmentée -->
+<div id="ar" class="screen">
+  <video id="cam" autoplay muted playsinline></video>
+  <canvas id="gl"></canvas>
+  <div class="top"><div id="hint"></div><button id="quit">Quitter</button></div>
+  <div class="bar">
+    <button class="sec" id="less">− Plus près</button>
+    <button class="sec" id="more">Plus loin +</button>
+    <button class="sec" id="fmtBtn">Format</button>
+    <button id="talk">🔊 Écouter</button>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const show=id=>{ ["home","crop","ar"].forEach(s=>$(s).classList.toggle("on",s===id)); $("cam").style.display=$("gl").style.display=(id==="ar")?"block":"none"; };
+function fail(t){ const m=$("msg"); m.textContent=t; m.style.display="block"; }
+function say(t){ if(!("speechSynthesis" in window)) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang="fr-FR"; speechSynthesis.speak(u); }
+
+/* ---------- Données ---------- */
+// Œuvre d'exemple, « inscrite » : taille et infos vérifiées
+const DEMO={title:"Les heures bleues",artist:"Maëlle Vasseur (artiste fictive)",w:60,h:80,
+  texte:"Les heures bleues est un tableau peint à l'huile au couteau. Il montre le moment où le jour s'efface et où la nuit n'est pas encore là. Maëlle Vasseur l'a peint en 2024, après un séjour au bord de la mer."};
+// Formats standards (petit côté × grand côté, en cm)
+const FORMATS=[[30,40],[40,50],[50,70],[60,80],[70,100],[80,100],[100,120],[120,160]];
+
+let mode="free";            // "free" (photo du visiteur) ou "demo" (œuvre inscrite)
+let wcm=50,hcm=70;          // taille choisie
+let srcImg=null, srcCanvas=null, corners=[]; // image source + 4 coins (coords image)
+let artCanvas=null;         // image redressée envoyée à la 3D
+
+/* ---------- Œuvre d'exemple ---------- */
+function paint(){
+  const c=document.createElement("canvas"); c.width=600; c.height=800; const x=c.getContext("2d");
+  const g=x.createLinearGradient(0,0,0,800); g.addColorStop(0,"#0f1b33"); g.addColorStop(.45,"#2a4a6b"); g.addColorStop(.7,"#d9733a"); g.addColorStop(1,"#e9a6a0");
+  x.fillStyle=g; x.fillRect(0,0,600,800);
+  const cols=["#16284a","#2f5b86","#e08a45","#f0b86a","#d4807f","#8fa6c4"]; let s=7; const r=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let i=0;i<260;i++){ const y=r()*800,a=10+r()*40,f=.006+r()*.012,ph=r()*6; x.strokeStyle=cols[Math.floor(r()*6)]; x.globalAlpha=.25+r()*.5; x.lineWidth=6+r()*14; x.lineCap="round"; x.beginPath(); const x0=r()*200-40; for(let p=x0;p<x0+300+r()*300;p+=8){ const q=y+Math.sin(p*f+ph)*a; p===x0?x.moveTo(p,q):x.lineTo(p,q); } x.stroke(); }
+  x.globalAlpha=1; x.fillStyle="#f6d79a"; x.beginPath(); x.arc(420,470,46,0,7); x.fill(); return c;
+}
+const loadImg=s=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=s;});
+
+/* ---------- Accueil : choix de l'image ---------- */
+$("pick").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const img=await loadImg(URL.createObjectURL(f));
+    srcImg=img; mode="free"; setupCrop(); show("crop");
+  }catch(err){ fail("Impossible de lire cette image. Essaie avec une photo JPG ou PNG."); }
+  e.target.value="";
+};
+$("demo").onclick=async()=>{
+  mode="demo"; wcm=DEMO.w; hcm=DEMO.h;
+  const img=await loadImg("oeuvre.jpg").catch(()=>paint());
+  artCanvas=toCanvas(img); enterAR();
+};
+function toCanvas(img){ const c=document.createElement("canvas"); c.width=img.width||img.naturalWidth; c.height=img.height||img.naturalHeight; c.getContext("2d").drawImage(img,0,0); return c; }
+
+/* ---------- Recadrage (4 coins) ---------- */
+let k=1,ox=0,oy=0,drag=-1;
+function setupCrop(){
+  // image de travail réduite (2000 px max) pour garder un redressement rapide
+  const sc=Math.min(1,2000/Math.max(srcImg.naturalWidth,srcImg.naturalHeight));
+  srcCanvas=document.createElement("canvas"); srcCanvas.width=Math.round(srcImg.naturalWidth*sc); srcCanvas.height=Math.round(srcImg.naturalHeight*sc);
+  srcCanvas.getContext("2d").drawImage(srcImg,0,0,srcCanvas.width,srcCanvas.height);
+  const w=srcCanvas.width,h=srcCanvas.height,m=.12;
+  corners=[[w*m,h*m],[w*(1-m),h*m],[w*(1-m),h*(1-m)],[w*m,h*(1-m)]]; // HG, HD, BD, BG
+  requestAnimationFrame(drawCrop);
+}
+function layoutCrop(){
+  const cv=$("cv"),st=$("stage"),dpr=Math.min(devicePixelRatio||1,2);
+  cv.width=st.clientWidth*dpr; cv.height=st.clientHeight*dpr;
+  k=Math.min(cv.width/srcCanvas.width,cv.height/srcCanvas.height)*.94;
+  ox=(cv.width-srcCanvas.width*k)/2; oy=(cv.height-srcCanvas.height*k)/2;
+}
+function drawCrop(){
+  if(!srcCanvas) return; layoutCrop();
+  const cv=$("cv"),x=cv.getContext("2d");
+  x.clearRect(0,0,cv.width,cv.height); x.drawImage(srcCanvas,ox,oy,srcCanvas.width*k,srcCanvas.height*k);
+  const P=corners.map(c=>[ox+c[0]*k,oy+c[1]*k]);
+  x.save(); x.fillStyle="rgba(10,8,7,.55)"; x.beginPath(); x.rect(ox,oy,srcCanvas.width*k,srcCanvas.height*k);
+  x.moveTo(P[0][0],P[0][1]); P.slice(1).forEach(p=>x.lineTo(p[0],p[1])); x.closePath(); x.fill("evenodd"); x.restore();
+  x.strokeStyle="#f0a94a"; x.lineWidth=3; x.beginPath(); P.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])); x.closePath(); x.stroke();
+  P.forEach(p=>{ x.fillStyle="#f0a94a"; x.beginPath(); x.arc(p[0],p[1],14,0,7); x.fill(); x.strokeStyle="#14110f"; x.lineWidth=3; x.stroke(); });
+}
+function ptr(e){ const r=$("cv").getBoundingClientRect(),d=$("cv").width/r.width; return [(e.clientX-r.left)*d,(e.clientY-r.top)*d]; }
+$("cv").addEventListener("pointerdown",e=>{
+  const [px,py]=ptr(e); let best=-1,bd=1e9;
+  corners.forEach((c,i)=>{ const d=Math.hypot(ox+c[0]*k-px,oy+c[1]*k-py); if(d<bd){bd=d;best=i;} });
+  if(bd<90){ drag=best; $("cv").setPointerCapture(e.pointerId); }
+});
+$("cv").addEventListener("pointermove",e=>{
+  if(drag<0) return; const [px,py]=ptr(e);
+  corners[drag]=[Math.max(0,Math.min(srcCanvas.width,(px-ox)/k)),Math.max(0,Math.min(srcCanvas.height,(py-oy)/k))]; drawCrop();
+});
+$("cv").addEventListener("pointerup",()=>drag=-1);
+addEventListener("resize",()=>{ if($("crop").classList.contains("on")) drawCrop(); });
+$("back1").onclick=()=>show("home");
+
+/* ---------- Choix du format ---------- */
+let portrait=true;
+function setSize(w,h){ $("wI").value=w; $("hI").value=h; [...$("chips").children].forEach(c=>c.classList.toggle("sel",+c.dataset.s===Math.min(w,h)&&+c.dataset.l===Math.max(w,h))); }
+function chipSize(c){ const s=+c.dataset.s,l=+c.dataset.l; return portrait?[s,l]:[l,s]; }
+function buildChips(){
+  $("chips").innerHTML=""; FORMATS.forEach(([s,l])=>{ const b=document.createElement("button"); b.className="chip"; b.dataset.s=s; b.dataset.l=l; b.textContent=s+" × "+l;
+    b.onclick=()=>{ const [w,h]=chipSize(b); setSize(w,h); }; $("chips").appendChild(b); });
+}
+function setOri(p){ portrait=p; $("ori-p").classList.toggle("sel",p); $("ori-l").classList.toggle("sel",!p);
+  const w=+$("wI").value||50,h=+$("hI").value||70, s=Math.min(w,h), l=Math.max(w,h); setSize(p?s:l,p?l:s); }
+$("ori-p").onclick=()=>setOri(true); $("ori-l").onclick=()=>setOri(false);
+["wI","hI"].forEach(id=>$(id).oninput=()=>{ const w=+$("wI").value,h=+$("hI").value; [...$("chips").children].forEach(c=>c.classList.toggle("sel",+c.dataset.s===Math.min(w,h)&&+c.dataset.l===Math.max(w,h))); });
+function openFormat(){
+  if(!$("chips").children.length) buildChips();
+  const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  if(srcCanvas&&mode==="free"&&!artCanvas){ // orientation proposée d'après le cadre dessiné
+    const w=(d(corners[0],corners[1])+d(corners[3],corners[2]))/2,h=(d(corners[0],corners[3])+d(corners[1],corners[2]))/2; portrait=h>=w;
+  }
+  $("ori-p").classList.toggle("sel",portrait); $("ori-l").classList.toggle("sel",!portrait);
+  const s=Math.min(wcm,hcm),l=Math.max(wcm,hcm); setSize(portrait?s:l,portrait?l:s);
+  $("fmt").classList.add("on");
+}
+$("next").onclick=()=>{ artCanvas=null; openFormat(); };
+$("fcancel").onclick=()=>$("fmt").classList.remove("on");
+$("fok").onclick=()=>{
+  const w=Math.max(10,Math.min(300,+$("wI").value||0)),h=Math.max(10,Math.min(300,+$("hI").value||0));
+  if(!w||!h) return; wcm=w; hcm=h; $("fmt").classList.remove("on");
+  artCanvas=warp(wcm,hcm);
+  if($("ar").classList.contains("on")){ updatePainting(); updateHint(); } else enterAR();
+};
+$("fmtBtn").onclick=()=>openFormat();
+
+/* ---------- Redressement de la perspective ---------- */
+function solve(A,b){ // système 8×8
+  const n=8,M=A.map((r,i)=>[...r,b[i]]);
+  for(let i=0;i<n;i++){ let p=i; for(let r=i+1;r<n;r++) if(Math.abs(M[r][i])>Math.abs(M[p][i])) p=r; [M[i],M[p]]=[M[p],M[i]];
+    for(let r=i+1;r<n;r++){ const f=M[r][i]/M[i][i]; for(let c=i;c<=n;c++) M[r][c]-=f*M[i][c]; } }
+  const x=Array(n).fill(0); for(let i=n-1;i>=0;i--){ let s=M[i][n]; for(let c=i+1;c<n;c++) s-=M[i][c]*x[c]; x[i]=s/M[i][i]; } return x;
+}
+function warp(wc,hc){
+  const r=wc/hc,W=r>=1?1024:Math.round(1024*r),H=r>=1?Math.round(1024/r):1024;
+  const dst=[[0,0],[W,0],[W,H],[0,H]],A=[],b=[];
+  for(let i=0;i<4;i++){ const [u,v]=dst[i],[x,y]=corners[i];
+    A.push([u,v,1,0,0,0,-u*x,-v*x]); b.push(x); A.push([0,0,0,u,v,1,-u*y,-v*y]); b.push(y); }
+  const h=solve(A,b), sw=srcCanvas.width, sh=srcCanvas.height;
+  const sd=srcCanvas.getContext("2d").getImageData(0,0,sw,sh).data;
+  const out=document.createElement("canvas"); out.width=W; out.height=H; const ox_=out.getContext("2d"),od=ox_.createImageData(W,H),o=od.data;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const dn=h[6]*x+h[7]*y+1, sx=(h[0]*x+h[1]*y+h[2])/dn, sy=(h[3]*x+h[4]*y+h[5])/dn;
+    const x0=Math.max(0,Math.min(sw-2,Math.floor(sx))),y0=Math.max(0,Math.min(sh-2,Math.floor(sy))),fx=Math.max(0,Math.min(1,sx-x0)),fy=Math.max(0,Math.min(1,sy-y0));
+    const i00=(y0*sw+x0)*4,i10=i00+4,i01=i00+sw*4,i11=i01+4,oi=(y*W+x)*4;
+    for(let c=0;c<3;c++) o[oi+c]=(sd[i00+c]*(1-fx)+sd[i10+c]*fx)*(1-fy)+(sd[i01+c]*(1-fx)+sd[i11+c]*fx)*fy;
+    o[oi+3]=255;
+  }
+  ox_.putImageData(od,0,0); return out;
+}
+
+/* ---------- Scène 3D (caméra + œuvre flottante) ---------- */
+let renderer,scene,camera,painting,frontMat,tex;
+let az=0,el=0,dist=1.5,hasGyro=false,gyroQ=new THREE.Quaternion(),placed=false,dragging=false,running=false,stream=null,gyroOn=false;
+function initScene(){
+  renderer=new THREE.WebGLRenderer({canvas:$("gl"),alpha:true,antialias:true});
+  renderer.outputEncoding=THREE.sRGBEncoding; renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setClearColor(0,0);
+  scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.05,50);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x9a9088,1.4));
+  frontMat=new THREE.MeshStandardMaterial({roughness:.85});
+  addEventListener("resize",resize);
+}
+function resize(){ if(!renderer) return; renderer.setSize(innerWidth,innerHeight,false); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+function updatePainting(){
+  if(tex) tex.dispose(); tex=new THREE.CanvasTexture(artCanvas); tex.encoding=THREE.sRGBEncoding; tex.minFilter=THREE.LinearFilter; tex.generateMipmaps=false;
+  frontMat.map=tex; frontMat.needsUpdate=true;
+  if(painting){ scene.remove(painting); painting.geometry.dispose(); }
+  const wood=()=>new THREE.MeshStandardMaterial({color:0x2b1d13,roughness:.7});
+  painting=new THREE.Mesh(new THREE.BoxGeometry(wcm/100,hcm/100,.035),[wood(),wood(),wood(),wood(),frontMat,wood()]);
+  scene.add(painting);
+}
+function updateHint(){
+  $("hint").textContent=mode==="demo"
+    ? "Taille réelle · "+wcm+" × "+hcm+" cm · "+DEMO.artist
+    : "Taille non vérifiée · "+wcm+" × "+hcm+" cm. Glisse le doigt pour déplacer l’œuvre.";
+}
+// Orientation du téléphone -> orientation de la caméra 3D
+const _e=new THREE.Euler(),_q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),_q0=new THREE.Quaternion(),_z=new THREE.Vector3(0,0,1);
+function onOrient(ev){
+  if(ev.alpha==null) return;
+  const o=(screen.orientation&&screen.orientation.angle||window.orientation||0)*Math.PI/180;
+  _e.set(ev.beta*Math.PI/180,ev.alpha*Math.PI/180,-ev.gamma*Math.PI/180,"YXZ");
+  gyroQ.setFromEuler(_e); gyroQ.multiply(_q1); gyroQ.multiply(_q0.setFromAxisAngle(_z,-o)); hasGyro=true;
+}
+async function startGyro(){
+  if(gyroOn) return;
+  try{ if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){ if(await DeviceOrientationEvent.requestPermission()!=="granted") return; } }catch(e){}
+  addEventListener("deviceorientation",onOrient,true); gyroOn=true;
+}
+async function openCamera(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error("Caméra non disponible. Ouvre le lien en https dans Chrome ou Safari.");
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}); }
+  catch(e){ stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false}); }
+  const v=$("cam"); v.srcObject=stream; await v.play().catch(()=>{});
+}
+function loop(){
+  if(!running) return; requestAnimationFrame(loop);
+  if(hasGyro) camera.quaternion.copy(gyroQ);
+  if(!placed){ const f=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); az=Math.atan2(f.x,-f.z); el=0; placed=true; }
+  const c=Math.cos(el);
+  painting.position.set(Math.sin(az)*c*dist,Math.sin(el)*dist,-Math.cos(az)*c*dist); painting.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+async function enterAR(){
+  try{
+    await startGyro(); await openCamera();
+    if(!renderer) initScene();
+    show("ar"); resize(); updatePainting(); updateHint();
+    $("talk").style.display=mode==="demo"?"":"none"; $("fmtBtn").style.display=mode==="free"?"":"none";
+    dist=Math.max(1.5,Math.max(wcm,hcm)/100*1.5); placed=false;
+    if(!running){ running=true; loop(); }
+  }catch(e){
+    show("home"); fail((e&&e.name==="NotAllowedError")?"La caméra est refusée. Autorise-la pour ce site dans les réglages du navigateur, puis réessaie.":("Impossible d’ouvrir la caméra : "+(e&&e.message||e)));
+  }
+}
+$("quit").onclick=()=>{ running=false; if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } if("speechSynthesis" in window) speechSynthesis.cancel(); show("home"); };
+$("less").onclick=()=>dist=Math.max(.5,dist-.3);
+$("more").onclick=()=>dist=Math.min(8,dist+.3);
+$("talk").onclick=()=>say(DEMO.texte);
+
+// Glisser le doigt : déplacer l'œuvre dans la pièce
+let lx=0,ly=0;
+addEventListener("pointerdown",e=>{ if(!$("ar").classList.contains("on")||e.target.closest("button")) return; dragging=true; lx=e.clientX; ly=e.clientY; });
+addEventListener("pointermove",e=>{ if(!dragging) return; az+=(e.clientX-lx)*.004; el=Math.max(-1.2,Math.min(1.2,el-(e.clientY-ly)*.004)); lx=e.clientX; ly=e.clientY; });
+addEventListener("pointerup",()=>dragging=false);
+</script>
+</body>
+</html>
